@@ -101,10 +101,10 @@ describe("sort-imports", () => {
           {
             messageId: "wrongImportPosition",
             data: {
-              source: "react-router-dom",
-              pattern: "^react-.*",
-              before: "react-intl",
-              after: "@mantine/core"
+              source: "@mantine/core",
+              pattern: "^@mantine\\/.*",
+              before: "react-router-dom",
+              after: "@mantine/hooks"
             }
           },
           {
@@ -135,10 +135,10 @@ describe("sort-imports", () => {
           {
             messageId: "wrongImportPosition",
             data: {
-              source: "react",
-              pattern: "^react$",
-              before: "begin of file",
-              after: "@mantine/hooks"
+              source: "@mantine/hooks",
+              pattern: "^@mantine\\/.*",
+              before: "react",
+              after: "end of imports"
             }
           }
         ]

@@ -51,11 +51,6 @@ const rule: Rule.RuleModule = {
       "Program:exit"() {
         const sortedImports: string[][] = [];
         const matchAllImports: string[] = [];
-        const mismatches: {
-          source: string;
-          actualIndex: number;
-          expectedIndex: number;
-        }[] = [];
 
         imports.forEach(importStatement => {
           const matchIndex = regexPatterns.findIndex(p =>
@@ -77,21 +72,17 @@ const rule: Rule.RuleModule = {
 
         const expected = orderedImports.flat().filter(Boolean);
 
-        imports.forEach((source, i) => {
-          const expectedIndex = expected.indexOf(source);
-          if (expectedIndex === -1) return;
-          if (i !== expectedIndex) {
-            expected.splice(expectedIndex, 1);
-            expected.splice(i, 0, source);
-            mismatches.push({ source, actualIndex: i, expectedIndex });
-          }
-        });
+        const expectedPositions = new Map<string, number>();
+        expected.forEach((imp, i) => expectedPositions.set(imp, i));
 
-        if (mismatches.length === 0) {
-          importMap.clear();
-          imports.length = 0;
-          return;
-        }
+        const lisIndices = new Set(
+          longestIncreasingSubsequence(
+            imports.map(imp => expectedPositions.get(imp)!)
+          )
+        );
+
+        const misplaced = imports.filter((_, idx) => !lisIndices.has(idx));
+        if (!misplaced.length) return;
 
         const fixedText = expected
           .map(s => sourceCode.getText(importMap.get(s)!))
@@ -99,17 +90,16 @@ const rule: Rule.RuleModule = {
         const rangeStart = importMap.get(imports[0])!.range?.[0] ?? 0;
         const rangeEnd = importMap.get(imports.at(-1)!)!.range?.[1] ?? 0;
 
-        // report all mismatches, but attach the atomic fixer only to the first report
-        mismatches.forEach((m, idx) => {
+        misplaced.forEach((source, idx) => {
+          const expectedIndex = expectedPositions.get(source)!;
           context.report({
-            node: importMap.get(m.source)!,
+            node: importMap.get(source)!,
             messageId: "wrongImportPosition",
             data: {
-              source: m.source,
-              pattern:
-                regexPatterns.find(r => r.test(m.source))?.source ?? ".*",
-              before: expected[m.expectedIndex - 1] ?? "begin of file",
-              after: expected[m.expectedIndex + 1] ?? "end of imports"
+              source,
+              pattern: regexPatterns.find(r => r.test(source))?.source ?? ".*",
+              before: expected[expectedIndex - 1] ?? "begin of file",
+              after: expected[expectedIndex + 1] ?? "end of imports"
             },
             ...(idx === 0
               ? {
@@ -132,3 +122,33 @@ const rule: Rule.RuleModule = {
 };
 
 export default rule;
+
+function longestIncreasingSubsequence(arr: number[]): number[] {
+  const n = arr.length;
+  const parent = new Array(n).fill(-1);
+  const tails: number[] = [];
+  const result: number[] = [];
+
+  for (let i = 0; i < n; i++) {
+    const value = arr[i];
+
+    let low = 0;
+    let high = tails.length;
+
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (arr[tails[mid]] < value) low = mid + 1;
+      else high = mid;
+    }
+
+    if (low > 0) parent[i] = tails[low - 1];
+    tails[low] = i;
+  }
+
+  let k = tails[tails.length - 1];
+  while (k >= 0) {
+    result.push(k);
+    k = parent[k];
+  }
+  return result.reverse();
+}
