@@ -6,7 +6,7 @@ const rule: Rule.RuleModule = {
     type: "problem",
     docs: {
       description:
-        "Sort your import statements following a customizable array of regex patterns.",
+        "Sort import statements based on customizable regex patterns.",
       recommended: true,
       url: ""
     },
@@ -32,52 +32,32 @@ const rule: Rule.RuleModule = {
     }
   },
   create: function (context) {
-    const options = (context?.options[0]?.patterns || []) as string[];
-    if (!options.length) return {};
+    const patterns = (context?.options[0]?.patterns || []) as string[];
+    if (!patterns.length) return {};
 
-    const regexPatterns = options.map((pattern: string) => new RegExp(pattern));
-    const matchAllIndex = options.indexOf(".*");
-    regexPatterns.splice(matchAllIndex, 1);
+    const regexPatterns = patterns.map((p: string) => new RegExp(p));
+    const matchAllIndex = patterns.indexOf(".*");
+    if (matchAllIndex !== -1) regexPatterns.splice(matchAllIndex, 1);
 
-    const importStatementsMap: Map<string, ImportDeclaration> = new Map();
-    const importStatements: string[] = [];
-
-    function recursiveReportDiff({ actual, expected }: SortDiffArg) {
-      for (let i = 0; i < expected.length; i++) {
-        if (expected[i] !== actual[i]) {
-          const updatedActual = [
-            ...actual.slice(0, i),
-            expected[i],
-            ...actual.slice(i).filter(item => item !== expected[i])
-          ];
-
-          context.report({
-            node: importStatementsMap.get(expected[i])!,
-            messageId: "wrongImportPosition",
-            data: {
-              source: expected[i],
-              pattern:
-                regexPatterns.find(p => p.test(expected[i]))?.source ?? ".*",
-              before: updatedActual[i - 1] ?? "begin of file",
-              after: updatedActual[i + 1] ?? "end of imports"
-            }
-          });
-          recursiveReportDiff({ actual: updatedActual, expected });
-          break;
-        }
-      }
-    }
+    const importMap: Map<string, ImportDeclaration> = new Map();
+    const imports: string[] = [];
+    const { sourceCode } = context;
 
     return {
       ImportDeclaration(node) {
-        importStatementsMap.set(node.source.value as string, node);
-        importStatements.push(node.source.value as string);
+        importMap.set(node.source.value as string, node);
+        imports.push(node.source.value as string);
       },
       "Program:exit"() {
         const sortedImports: string[][] = [];
         const matchAllImports: string[] = [];
+        const mismatches: {
+          source: string;
+          actualIndex: number;
+          expectedIndex: number;
+        }[] = [];
 
-        importStatements.forEach(importStatement => {
+        imports.forEach(importStatement => {
           const matchIndex = regexPatterns.findIndex(p =>
             p.test(importStatement)
           );
@@ -89,27 +69,66 @@ const rule: Rule.RuleModule = {
               ]);
         });
 
-        const reorganizedImports = [
+        const orderedImports = [
           ...sortedImports.slice(0, matchAllIndex),
           matchAllImports,
           ...sortedImports.slice(matchAllIndex)
         ];
 
-        recursiveReportDiff({
-          actual: importStatements,
-          expected: reorganizedImports.flat().filter(Boolean)
+        const expected = orderedImports.flat().filter(Boolean);
+
+        imports.forEach((source, i) => {
+          const expectedIndex = expected.indexOf(source);
+          if (expectedIndex === -1) return;
+          if (i !== expectedIndex) {
+            expected.splice(expectedIndex, 1);
+            expected.splice(i, 0, source);
+            mismatches.push({ source, actualIndex: i, expectedIndex });
+          }
         });
 
-        importStatementsMap.clear();
-        importStatements.length = 0;
+        if (mismatches.length === 0) {
+          importMap.clear();
+          imports.length = 0;
+          return;
+        }
+
+        const fixedText = expected
+          .map(s => sourceCode.getText(importMap.get(s)!))
+          .join("\n");
+        const rangeStart = importMap.get(imports[0])!.range?.[0] ?? 0;
+        const rangeEnd = importMap.get(imports.at(-1)!)!.range?.[1] ?? 0;
+
+        // report all mismatches, but attach the atomic fixer only to the first report
+        mismatches.forEach((m, idx) => {
+          context.report({
+            node: importMap.get(m.source)!,
+            messageId: "wrongImportPosition",
+            data: {
+              source: m.source,
+              pattern:
+                regexPatterns.find(r => r.test(m.source))?.source ?? ".*",
+              before: expected[m.expectedIndex - 1] ?? "begin of file",
+              after: expected[m.expectedIndex + 1] ?? "end of imports"
+            },
+            ...(idx === 0
+              ? {
+                  fix(fixer: Rule.RuleFixer) {
+                    return fixer.replaceTextRange(
+                      [rangeStart, rangeEnd],
+                      fixedText
+                    );
+                  }
+                }
+              : {})
+          });
+        });
+
+        importMap.clear();
+        imports.length = 0;
       }
     };
   }
 };
 
 export default rule;
-
-type SortDiffArg = {
-  actual: string[];
-  expected: string[];
-};
