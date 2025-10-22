@@ -59,6 +59,32 @@ const beginWrongImports = js`
 
 const emptyImports = "";
 
+const goodImportsWithBlankLines = js`
+  import React, {ReactNode} from "react";
+  import * as b from "react-router-dom";
+  import * as c from "react-intl";
+
+  import * as d from "@mantine/core";
+  import * as e from "@mantine/hooks";
+  import * as f from "@tabler/icons-react";
+
+  import * as g from "lodash-es";
+
+  import * as h from "@config/routing";
+  import * as i from "@components";
+  import * as j from "@hooks";
+  import * as k from "@utils/functions";
+  import * as l from "@utils/styles.module.css";
+`;
+
+const wrongBlankLines = js`
+  import React, {ReactNode} from "react";
+
+  import * as b from "react-router-dom";
+  import * as c from "react-intl";
+  import * as d from "@mantine/core";
+`;
+
 const patterns = [
   "^react$",
   "^react-.*",
@@ -90,6 +116,11 @@ describe("sort-imports", () => {
         name: "empty imports",
         code: emptyImports,
         options: [{ patterns }]
+      },
+      {
+        name: "good imports with blank lines",
+        code: goodImportsWithBlankLines,
+        options: [{ patterns, separators: patterns }]
       }
     ],
     invalid: [
@@ -101,28 +132,29 @@ describe("sort-imports", () => {
           {
             messageId: "wrongImportPosition",
             data: {
+              source: "react-intl",
+              pattern: "^react-.*"
+            }
+          },
+          {
+            messageId: "wrongImportPosition",
+            data: {
               source: "@mantine/core",
-              pattern: "^@mantine\\/.*",
-              before: "react-router-dom",
-              after: "@mantine/hooks"
+              pattern: "^@mantine/.*"
             }
           },
           {
             messageId: "wrongImportPosition",
             data: {
               source: "@mantine/hooks",
-              pattern: "^@mantine\\/.*",
-              before: "@mantine/core",
-              after: "lodash-es"
+              pattern: "^@mantine/.*"
             }
           },
           {
             messageId: "wrongImportPosition",
             data: {
               source: "@tabler/icons-react",
-              pattern: "^@tabler\\/icons-react$",
-              before: "@mantine/hooks",
-              after: "lodash-es"
+              pattern: "^@tabler/icons-react$"
             }
           }
         ]
@@ -136,10 +168,18 @@ describe("sort-imports", () => {
             messageId: "wrongImportPosition",
             data: {
               source: "@mantine/hooks",
-              pattern: "^@mantine\\/.*",
-              before: "react",
-              after: "end of imports"
+              pattern: "^@mantine/.*"
             }
+          }
+        ]
+      },
+      {
+        name: "wrong blank lines placement",
+        code: wrongBlankLines,
+        options: [{ patterns, separators: patterns }],
+        errors: [
+          {
+            messageId: "extraBlankLine"
           }
         ]
       }

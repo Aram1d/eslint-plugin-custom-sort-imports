@@ -1,7 +1,7 @@
 {
   "name": "eslint-plugin-custom-sort-imports",
-  "version": "0.1.0",
-  "description": "set of eslint rules to organize your imports",
+  "version": "0.2.2",
+  "description": "eslint rules to sort and separate import groups with custom patterns",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "author": "Wilfried SUGNIAUX <wilfried.sugniaux@toptal.com>",
